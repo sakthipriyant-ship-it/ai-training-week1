@@ -1,0 +1,5 @@
+Name: Arun Kumar
+Education: B.E. Computer Science
+Skills: Python, FastAPI, SQL, Git
+Experience: 2 years
+Strengths: Backend development and debugging
