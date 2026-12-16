@@ -1,0 +1,34 @@
+[
+    {
+        "resume": "Arun Kumar has 2 years of experience in Python, FastAPI, SQL and Git.",
+        "expected_skills": ["Python", "FastAPI", "SQL", "Git"]
+    },
+    {
+        "resume": "Priya Sharma has experience in Python, Pandas, SQL and Power BI.",
+        "expected_skills": ["Python", "Pandas", "SQL", "Power BI"]
+    },
+    {
+        "resume": "Karthik Raj develops applications using Java, Spring Boot and MySQL.",
+        "expected_skills": ["Java", "Spring Boot", "MySQL"]
+    },
+    {
+        "resume": "Divya has experience in HTML, CSS, JavaScript and React.",
+        "expected_skills": ["HTML", "CSS", "JavaScript", "React"]
+    },
+    {
+        "resume": "Vijay works with Python, NumPy, Scikit-learn and TensorFlow.",
+        "expected_skills": ["Python", "NumPy", "Scikit-learn", "TensorFlow"]
+    },
+    {
+        "resume": "Meena uses Excel, SQL, Tableau and Pandas for data analysis.",
+        "expected_skills": ["Excel", "SQL", "Tableau", "Pandas"]
+    },
+    {
+        "resume": "Rahul has experience in Docker, Kubernetes, Linux and Git.",
+        "expected_skills": ["Docker", "Kubernetes", "Linux", "Git"]
+    },
+    {
+        "resume": "Sneha develops APIs using Python, Flask, PostgreSQL and REST APIs.",
+        "expected_skills": ["Python", "Flask", "PostgreSQL", "REST APIs"]
+    }
+]
