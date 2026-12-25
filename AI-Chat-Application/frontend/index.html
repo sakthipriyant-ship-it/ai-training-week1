@@ -1,0 +1,499 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>AI Chat Application</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f4f5f7;
+        }
+
+        header {
+            background: #1f2937;
+            color: white;
+            padding: 18px;
+            text-align: center;
+            font-size: 22px;
+        }
+
+        .container {
+            display: flex;
+            height: calc(100vh - 62px);
+        }
+
+        .sidebar {
+            width: 260px;
+            background: white;
+            padding: 20px;
+            border-right: 1px solid #ddd;
+            overflow-y: auto;
+        }
+
+        .chat {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            min-width: 0;
+        }
+
+        input {
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            width: 100%;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
+        }
+
+        .sidebar button {
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        .session {
+            background: #e5e7eb;
+            color: black;
+            text-align: left;
+        }
+
+        .active {
+            background: #2563eb;
+            color: white;
+        }
+
+        #messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+        }
+
+        .message {
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 8px;
+            max-width: 80%;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .user {
+            background: #2563eb;
+            color: white;
+            margin-left: auto;
+        }
+
+        .assistant {
+            background: #e5e7eb;
+            color: black;
+            margin-right: auto;
+        }
+
+        .input-area {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        #status {
+            min-height: 24px;
+            margin: 10px 0;
+            color: #555;
+        }
+
+        .error {
+            color: #dc2626 !important;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>AI Chat Application</header>
+
+<div class="container">
+
+    <div class="sidebar">
+
+        <h3>API Key Settings</h3>
+
+        <input
+            type="password"
+            id="apiKey"
+            placeholder="Enter API key"
+        >
+
+        <button id="connectButton" onclick="connect()">
+            Connect
+        </button>
+
+        <hr>
+
+        <button id="newButton" onclick="createSession()" disabled>
+            + New Session
+        </button>
+
+        <h3>Sessions</h3>
+
+        <div id="sessions"></div>
+
+    </div>
+
+    <div class="chat">
+
+        <h2 id="sessionTitle">Select a Session</h2>
+
+        <div id="messages"></div>
+
+        <div id="status"></div>
+
+        <div class="input-area">
+
+            <input
+                type="text"
+                id="messageInput"
+                placeholder="Type your message..."
+                maxlength="4000"
+                disabled
+            >
+
+            <button id="sendButton" onclick="sendMessage()" disabled>
+                Send
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+
+    const BASE_URL = "http://127.0.0.1:8000";
+
+    let apiKey = "";
+    let currentSession = null;
+    let busy = false;
+
+    const messages = document.getElementById("messages");
+    const statusBox = document.getElementById("status");
+    const messageInput = document.getElementById("messageInput");
+    const sendButton = document.getElementById("sendButton");
+
+    function headers() {
+        return {
+            "Content-Type": "application/json",
+            "X-API-Key": apiKey
+        };
+    }
+
+    function showStatus(message, error = false) {
+        statusBox.textContent = message;
+        statusBox.className = error ? "error" : "";
+    }
+
+    function setBusy(value) {
+        busy = value;
+
+        document.getElementById("connectButton").disabled = value;
+        document.getElementById("apiKey").disabled = value;
+        document.getElementById("newButton").disabled = value || !apiKey;
+
+        messageInput.disabled = value || currentSession === null;
+        sendButton.disabled = value || currentSession === null;
+
+        document.querySelectorAll(".session").forEach(button => {
+            button.disabled = value;
+        });
+    }
+
+    async function checkResponse(response) {
+
+        if (response.status === 429) {
+            const retryAfter = response.headers.get("Retry-After");
+
+            throw new Error(
+                "Rate limit exceeded. Try again" +
+                (retryAfter ? " after " + retryAfter + " seconds." : " later.")
+            );
+        }
+
+        if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+
+            throw new Error(
+                data.detail || "Request failed: " + response.status
+            );
+        }
+    }
+
+    async function connect() {
+
+        if (busy) return;
+
+        apiKey = document.getElementById("apiKey").value.trim();
+
+        currentSession = null;
+        messages.innerHTML = "";
+        document.getElementById("sessions").innerHTML = "";
+        document.getElementById("sessionTitle").textContent =
+            "Select a Session";
+
+        if (!apiKey) {
+            showStatus("Please enter your API key.", true);
+            setBusy(false);
+            return;
+        }
+
+        setBusy(true);
+        showStatus("Connecting...");
+
+        try {
+            await loadSessions();
+            showStatus("Connected successfully.");
+
+        } catch (error) {
+            apiKey = "";
+            showStatus(error.message, true);
+
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function loadSessions() {
+
+        const response = await fetch(BASE_URL + "/sessions", {
+            headers: headers()
+        });
+
+        await checkResponse(response);
+
+        const sessions = await response.json();
+
+        const sessionList = document.getElementById("sessions");
+
+        sessionList.innerHTML = "";
+
+        sessions.forEach(session => {
+
+            const button = document.createElement("button");
+
+            button.textContent = "Session " + session.id;
+            button.className = "session";
+            button.disabled = busy;
+
+            if (session.id === currentSession) {
+                button.classList.add("active");
+            }
+
+            button.onclick = () => openSession(session.id);
+
+            sessionList.appendChild(button);
+        });
+    }
+
+    async function createSession() {
+
+        if (busy) return;
+
+        setBusy(true);
+        showStatus("Creating session...");
+
+        try {
+            const response = await fetch(BASE_URL + "/sessions", {
+                method: "POST",
+                headers: headers()
+            });
+
+            await checkResponse(response);
+
+            const session = await response.json();
+
+            currentSession = session.id;
+
+            messages.innerHTML = "";
+
+            document.getElementById("sessionTitle").textContent =
+                "Session " + session.id;
+
+            await loadSessions();
+
+            showStatus("New session created.");
+
+        } catch (error) {
+            showStatus(error.message, true);
+
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function openSession(id) {
+
+        if (busy) return;
+
+        setBusy(true);
+        showStatus("Loading conversation...");
+
+        try {
+            const response = await fetch(
+                BASE_URL + "/sessions/" + id + "/messages",
+                {
+                    headers: headers()
+                }
+            );
+
+            await checkResponse(response);
+
+            const history = await response.json();
+
+            currentSession = id;
+
+            document.getElementById("sessionTitle").textContent =
+                "Session " + id;
+
+            messages.innerHTML = "";
+
+            history.forEach(message => {
+                addMessage(message.role, message.content);
+            });
+
+            await loadSessions();
+
+            showStatus("");
+
+        } catch (error) {
+            showStatus(error.message, true);
+
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    function addMessage(role, content) {
+
+        const message = document.createElement("div");
+
+        message.className = "message " + role;
+        message.textContent = content;
+
+        messages.appendChild(message);
+
+        messages.scrollTop = messages.scrollHeight;
+
+        return message;
+    }
+
+    async function sendMessage() {
+
+        const message = messageInput.value.trim();
+
+        if (!message || currentSession === null || busy) {
+            return;
+        }
+
+        setBusy(true);
+        showStatus("Generating response...");
+
+        let assistantMessage = null;
+
+        try {
+            const response = await fetch(
+                BASE_URL + "/sessions/" + currentSession + "/chat",
+                {
+                    method: "POST",
+                    headers: headers(),
+                    body: JSON.stringify({
+                        message: message
+                    })
+                }
+            );
+
+            await checkResponse(response);
+
+            addMessage("user", message);
+            messageInput.value = "";
+
+            assistantMessage = addMessage("assistant", "");
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+
+            let answer = "";
+
+            while (true) {
+
+                const {done, value} = await reader.read();
+
+                if (done) break;
+
+                answer += decoder.decode(value, {
+                    stream: true
+                });
+
+                assistantMessage.textContent = answer;
+
+                messages.scrollTop = messages.scrollHeight;
+            }
+
+            answer += decoder.decode();
+
+            assistantMessage.textContent = answer;
+
+            if (answer.includes(
+                "Unable to complete the response. Please try again."
+            )) {
+                showStatus("LLM error. Please try again.", true);
+
+            } else if (!answer.trim()) {
+                showStatus("No response received.", true);
+
+            } else {
+                showStatus("Response completed.");
+            }
+
+        } catch (error) {
+            showStatus(error.message, true);
+
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    messageInput.addEventListener("keydown", function(event) {
+
+        if (event.key === "Enter") {
+            sendMessage();
+        }
+    });
+
+</script>
+
+</body>
+</html>
